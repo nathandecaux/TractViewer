@@ -1,0 +1,22 @@
+# TractViewer: the Rust application is the core of the project.
+#   crates/core     readers, scene data, colormaps, glyphs, isosurfaces (no GUI)
+#   crates/app      egui/OpenGL application: desktop binary `tractviewer`, also used by android/
+#   crates/android  Android NativeActivity library (crates/android/build_apk.sh)
+#   crates/web      the application in the browser (WebAssembly, crates/web/build.sh)
+#   crates/python   Python extension tractviewer._core (maturin, pyproject.toml)
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app", "crates/android", "crates/web", "crates/python"]
+default-members = ["crates/app"]
+
+[workspace.package]
+# Same version as the Python package: packaging/bump_version.py updates it.
+version = "1.0.4"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/nathandecaux/TractViewer"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

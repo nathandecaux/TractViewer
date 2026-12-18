@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TractViewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1d22; }
+  canvas { width: 100%; height: 100%; display: block; outline: none; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #c9ccd3; font: 15px system-ui, sans-serif; text-align: center; padding: 2em; }
+</style>
+</head>
+<body>
+<canvas id="tv"></canvas>
+<div id="status">Loading TractViewer…</div>
+<!--TV-SCENE-->
+<script type="module">
+// TV-GLUE-START
+import init, { start, add_file } from "./tractviewer_web.js";
+const WASM = undefined;
+// TV-GLUE-END
+
+// Scene: embedded (standalone page) or files.json (server), plus ?file=URL parameters.
+//   { "title": "...", "setup": { "layout": "3d", ... },
+//     "files": [ { "url": "...", "name": "x.tck", "params": { "cmap": "hot" } } ] }
+// An embedded file has "data" (base64) instead of "url".
+const status = document.getElementById("status");
+function b64(s) {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+try {
+  await init(WASM === undefined ? undefined : { module_or_path: b64(WASM) });
+  let scene = null;
+  const embedded = document.getElementById("tv-scene");
+  if (embedded) {
+    scene = JSON.parse(embedded.textContent);
+  } else {
+    try {
+      const r = await fetch("files.json", { cache: "no-store" });
+      if (r.ok) scene = await r.json();
+    } catch (e) { /* static page without a server */ }
+  }
+  scene = scene || {};
+  scene.files = scene.files || [];
+  for (const u of new URLSearchParams(location.search).getAll("file")) scene.files.push({ url: u });
+  if (scene.title) document.title = scene.title;
+  await start("tv", JSON.stringify(scene.setup || {}));
+  status.remove();
+  for (const f of scene.files) {
+    const name = f.name || f.url.split("?")[0].split("/").pop();
+    let bytes;
+    if (f.data !== undefined) {
+      bytes = b64(f.data);
+    } else {
+      const r = await fetch(f.url);
+      if (!r.ok) { console.error(`${name}: HTTP ${r.status}`); continue; }
+      bytes = new Uint8Array(await r.arrayBuffer());
+    }
+    add_file(name, bytes, JSON.stringify(f.params || {}));
+  }
+} catch (e) {
+  console.error(e);
+  status.textContent = "TractViewer could not start: " + e + " (a browser with WebGL2 is needed)";
+}
+</script>
+</body>
+</html>

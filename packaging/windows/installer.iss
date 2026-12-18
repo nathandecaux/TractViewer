@@ -29,7 +29,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
 OutputBaseFilename=TractViewer-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\build\icon.ico
-UninstallDisplayIcon={app}\TractViewer.exe
+UninstallDisplayIcon={app}\icon.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -44,16 +44,17 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
-; Files of the previous version (libraries renamed between versions)
+; Files of the previous (Python / PyInstaller) versions
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\TractViewer"; Filename: "{app}\TractViewer.exe"
+Name: "{group}\TractViewer"; Filename: "{app}\TractViewer.exe"; IconFilename: "{app}\icon.ico"
 Name: "{group}\{cm:UninstallProgram,TractViewer}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\TractViewer"; Filename: "{app}\TractViewer.exe"; Tasks: desktopicon
+Name: "{autodesktop}\TractViewer"; Filename: "{app}\TractViewer.exe"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
 
 [Run]
 ; Interactive install: optional launch at the end

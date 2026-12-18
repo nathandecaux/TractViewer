@@ -1,7 +1,7 @@
 # Desktop app
 
-The desktop app shows the TractViewer [interface](interface.md) in a native window. Everything
-runs locally: no browser, no network needed (vtk.js is bundled in the app).
+The desktop app is a native program written in Rust (source: [`crates/`](../crates/README.md)),
+drawn with OpenGL: no Python, no browser, no network needed. See the [interface](interface.md).
 
 ## Installation
 
@@ -54,9 +54,16 @@ Uninstall: right click on the menu entry › *Uninstall TractViewer*, or
 `~/Applications/TractViewer.AppImage --uninstall`. It removes the menu entry, the icon and the
 installed AppImage.
 
-Requirements: a 64-bit distribution with glibc ≥ 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or
+Requirements: OpenGL 3.3 and a 64-bit distribution with glibc ≥ 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or
 newer). Some distributions need `libfuse2` to run AppImages
 (`sudo apt install libfuse2`); otherwise run it with `--appimage-extract-and-run`.
+
+### Android (experimental)
+
+`TractViewer-<version>-android-arm64.apk` installs on 64-bit Android phones and tablets (Android 7+,
+OpenGL ES 3.0; allow installs from unknown sources). The app starts with a demo scene. To open
+your own files, copy them to `Android/data/io.github.nathandecaux.tractviewer/files/` (USB or a
+file manager), then *Open*. Pinch to zoom, two fingers to pan. It does not update itself.
 
 ## Updates
 
@@ -69,10 +76,10 @@ Disable the check with `TRACTVIEWER_NO_UPDATE=1` (environment variable) or
 
 ## Using the app
 
-- Open files with *Add files* or by dropping them on the view. They can also be passed on the
+- Open files with *Open* or by dropping them on the view. They can also be passed on the
   command line (`TractViewer anat.nii.gz bundle.trk`) or, on Linux once installed, opened with
   TractViewer from the file manager (*Open with*).
-- PNG captures, GIFs and HTML exports open a native *Save as* dialog.
+- PNG captures and GIFs are saved through the built-in file dialog.
 - The pre-compiled app also accepts the [command line](cli.md) subcommands, e.g.
   `TractViewer info bundle.trk` (Linux / macOS terminal).
 
@@ -80,32 +87,22 @@ See the [interface guide](interface.md) for all features.
 
 ## From the Python package
 
-With the Python package installed (`pip install git+https://github.com/nathandecaux/TractViewer.git`):
+The Python package holds the same application (see [Other ways](../README.md#other-ways-to-use-tractviewer)):
 
 ```bash
-tractviewer desktop                          # empty window, add files from the interface
-tractviewer desktop anat.nii.gz bundle.trk   # start with some files
+tractviewer                                  # empty window, add files from the interface
+tractviewer anat.nii.gz bundle.trk           # start with some files
 ```
 
 or from Python: `vis.desktop()` (see the [Python API](python-api.md)). This mode never updates
-itself.
-
-The window uses [pywebview](https://pywebview.flowrl.com/). The server only listens on 127.0.0.1
-(free port) and stops when the window is closed. vtk.js and the GIF encoder are downloaded once
-into `~/.cache/tractviewer/vendor/` and then served locally, so it works offline afterwards.
-Webview downloads are unreliable (e.g. broken with Qt 6 in pywebview), so the page sends exported
-files to the local server, which shows the *Save as* dialog.
-
-Backend: the system webview on Windows (WebView2) and macOS (WKWebView). On Linux, the Qt
-backend is installed as a dependency (PyQt6 + Qt WebEngine wheels). GTK/WebKitGTK is used instead
-when PyGObject is installed (e.g. `conda install pygobject` or the distribution package).
-
-Options: `--title`, `--max-streamlines`, `--max-voxels`, `--debug` (developer tools),
-`--no-update-check`, plus the [common options](cli.md#common-options).
+itself (`pip install -U tractviewer` does).
 
 ## Troubleshooting
 
-- **Blank window on Linux**: try `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`, or run with
-  `--debug` and open the developer tools.
+- **The window does not open**: the app needs OpenGL 3.3. Run it from a terminal to see the
+  error. In a virtual machine or over remote desktop, Mesa's software renderer
+  (`LIBGL_ALWAYS_SOFTWARE=1`) works, slowly.
+- **Wayland**: the app runs through XWayland so that files can be dropped on the window;
+  `TRACTVIEWER_WAYLAND=1` uses Wayland directly (no drag and drop).
 - **Large tractograms**: they are subsampled at loading according to the available RAM, see
   [Large tractograms](interface.md#large-tractograms).

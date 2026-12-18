@@ -1,0 +1,15 @@
+[package]
+name = "tractviewer-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "TractViewer readers and scene data: tractograms, meshes, NIfTI volumes, diffusion models"
+
+[lib]
+name = "tractviewer_core"
+path = "src/lib.rs"
+
+[dependencies]
+flate2 = "1.1.11"
+png = "0.18.1"

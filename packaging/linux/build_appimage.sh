@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an AppImage from the PyInstaller output.
+# Build an AppImage from a folder holding the TractViewer executable (Rust build).
 #   packaging/linux/build_appimage.sh dist/TractViewer dist/TractViewer-1.2.3-linux-x86_64.AppImage
 set -euo pipefail
 SRC=$(realpath "$1"); OUT=$(realpath -m "$2")

@@ -1,44 +1,42 @@
+# The Python package (python/tractviewer) and the TractViewer application (Rust), built by
+# maturin as the extension module tractviewer._core (crates/python).
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
 [project]
 name = "tractviewer"
 dynamic = ["version"]
-description = "Tractography, surface and NIfTI viewer: vtk.js web interface and headless pyvista rendering"
+description = "Tractography, surface and NIfTI viewer: native application, offscreen captures, Python API"
 authors = [ { name = "Anonymous" } ]
 license = { text = "MIT" }
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = [
-  "pyvista",
-  "numpy",
-  "nibabel",
-  "imageio",
-  "imageio-ffmpeg; platform_system != 'Windows'",
-  "matplotlib",
-  "meshio",
-  "tqdm",  # progress bars of pyvista readers
-  # desktop mode; on Linux pywebview ships no GUI backend -> Qt WebEngine wheels (PyQt6)
-  "pywebview>=5; sys_platform != 'linux'",
-  "pywebview[qt]>=5; sys_platform == 'linux'",
-]
+dependencies = ["numpy"]
 
 [project.optional-dependencies]
-offscreen = [
-  # Installation hors-écran (nécessite index supplémentaire Kitware)
-  # Commande suggérée: pip install vtk-osmesa --extra-index-url https://gitlab.kitware.com/api/v4/projects/13/packages/pypi/simple
-  "vtk-osmesa"
-]
+# Python objects as input (add(pyvista_dataset), add(nibabel_image)) and get_dataset() as pyvista
+pyvista = ["pyvista", "nibabel"]
+test = ["pytest"]
 
 [project.scripts]
-tractviewer = "tractviewer.cli:main"
+tractviewer = "tractviewer._binary:main"
 
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+[project.urls]
+Homepage = "https://github.com/nathandecaux/TractViewer"
 
-[tool.setuptools.dynamic]
-version = { attr = "tractviewer._version.__version__" }
-
-[tool.setuptools.packages.find]
-include = ["tractviewer*"]
-
-[tool.setuptools.package-data]
-"tractviewer.web" = ["*.html"]
+[tool.maturin]
+# The application is the extension module tractviewer._core (crates/python): the `tractviewer`
+# command runs it in-process (see python/tractviewer/_binary.py).
+bindings = "pyo3"
+manifest-path = "crates/python/Cargo.toml"
+module-name = "tractviewer._core"
+python-source = "python"
+python-packages = ["tractviewer"]
+strip = true
+# The browser build (crates/web/build.sh), embedded in the binary when present: kept in sdists
+# so that `pip install` from one gives `tractviewer web` / `html` without the wasm toolchain.
+include = [
+    { path = "crates/web/dist/*", format = "sdist" },
+    { path = "packaging/icon.png", format = "sdist" },  # window / desktop entry icon (include_bytes!)
+]

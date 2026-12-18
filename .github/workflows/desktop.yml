@@ -1,4 +1,5 @@
-# Desktop builds (Windows installer, macOS .dmg, Linux AppImage) and GitHub releases.
+# Packaged application (the Rust version, crates/): Windows installer, macOS .dmg,
+# Linux AppImage, Android APK, and GitHub releases.
 #
 #   git push                      -> tests only (fix / regular commit: nothing is published)
 #   git push origin vX.Y.Z        -> tests + builds + GitHub release vX.Y.Z
@@ -8,6 +9,15 @@
 #       release = patch|minor|major -> bump the version, commit, tag, build and publish the release
 #
 # Tags with a suffix (v1.2.0-rc1) are published as pre-releases: the auto-updater ignores them.
+# Asset names are those the auto-updaters look for (crates/app/src/updater.rs, and
+# tractviewer/updater.py of the former Python builds, which thus update to the Rust app).
+# The Python package (pyproject.toml, maturin) carries the same application: its wheels and
+# sdist are release assets too (and go to PyPI when the variable PYPI_PUBLISH is "true").
+# The browser version (crates/web) is built first and embedded in every build.
+#
+# Android: signed with the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and
+# ANDROID_KEY_ALIAS when set (otherwise a throwaway key: updates need a reinstall). A failed
+# Android build does not block the release.
 name: Desktop
 
 on:
@@ -33,9 +43,11 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"
+  CARGO_TERM_COLOR: always
 
 jobs:
   # ------------------------------------------------------------------
+  # Python package (pip install tractviewer): wraps the Rust binary, built by maturin
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -44,18 +56,45 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: python
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130   # same version as the wasm-bindgen crate (Cargo.lock)
+      - name: Browser version (embedded in the binary)
+        run: crates/web/build.sh
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libegl1 libxrender1 xvfb ffmpeg
+          # Mesa EGL (llvmpipe): offscreen captures without a GPU or a display
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri libgl1 libxrender1 xvfb ffmpeg
           python -m pip install --upgrade pip
-          python -m pip install . pytest
+          python -m pip install ".[pyvista,test]"
       - name: Tests
         run: xvfb-run -a python -m pytest -q tests
 
   # ------------------------------------------------------------------
+  # Rust application (the packaged one)
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --release --locked --workspace --exclude tractviewer-android --exclude tractviewer-py
+      - name: Android code compiles
+        run: cargo check --release --locked -p tractviewer-android --target aarch64-linux-android
+
+  # ------------------------------------------------------------------
   # Decides whether this run publishes a release, and bumps the version when asked.
   prepare:
-    needs: tests
+    needs: [tests, rust-tests]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -77,7 +116,7 @@ jobs:
             tag=${GITHUB_REF#refs/tags/}
             version=${tag#v}
             if [[ "${version%%-*}" != "$current" ]]; then
-              echo "::error::Tag $tag does not match tractviewer/_version.py ($current). Use packaging/release.sh."
+              echo "::error::Tag $tag does not match python/tractviewer/_version.py ($current). Use packaging/release.sh."
               exit 1
             fi
             release=true; ref=$tag
@@ -104,8 +143,100 @@ jobs:
           echo "### TractViewer $version (release: $release)" >> "$GITHUB_STEP_SUMMARY"
 
   # ------------------------------------------------------------------
-  build:
+  # The application compiled to WebAssembly, embedded in the binaries (tractviewer web / html)
+  web:
     needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+      - name: Build
+        run: crates/web/build.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: web-dist
+          path: crates/web/dist/
+          retention-days: 3
+      # the viewer as a static site (index.html?file=URL), a release asset
+      - name: Archive
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist
+          (cd crates/web/dist && zip -9 -r "$GITHUB_WORKSPACE/dist/TractViewer-$VERSION-web.zip" .)
+      - uses: actions/upload-artifact@v5
+        with:
+          name: TractViewer-${{ needs.prepare.outputs.version }}-web
+          path: dist/TractViewer-*-web.zip
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.release == 'true' && 5 || 14 }}
+
+  # ------------------------------------------------------------------
+  # Python package: one abi3 wheel per platform (Python >= 3.9) and the sdist
+  wheels:
+    needs: [prepare, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: linux-x86_64,  os: ubuntu-latest,  target: x86_64,  manylinux: "2_28" }
+          - { id: macos-arm64,   os: macos-15,       target: aarch64-apple-darwin }
+          - { id: macos-x86_64,  os: macos-15-intel, target: x86_64-apple-darwin }
+          - { id: windows-x64,   os: windows-latest, target: x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: web-dist
+          path: crates/web/dist
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux || 'auto' }}
+          args: --release --locked --out dist
+      - name: sdist
+        if: matrix.id == 'linux-x86_64'
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - name: Smoke test
+        run: |
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"   # not the checkout: the installed package
+          tractviewer --version
+          python -c "import tractviewer, tractviewer._binary as b; from tractviewer.data import load; assert b.has_web(); print(tractviewer.__version__)"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: python-${{ matrix.id }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.release == 'true' && 5 || 14 }}
+
+  # ------------------------------------------------------------------
+  build:
+    needs: [prepare, web]
     strategy:
       fail-fast: false
       matrix:
@@ -125,31 +256,26 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare.outputs.ref }}
-      - uses: actions/setup-python@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
+          key: ${{ matrix.id }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: web-dist
+          path: crates/web/dist
 
-      - name: Linux system libraries
-        if: runner.os == 'Linux'
+      - name: Build
+        run: cargo build --release --locked --bin tractviewer
+
+      - name: Stage
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libxrender1 libxkbcommon-x11-0 \
-            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libnss3 libfuse2
-
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install . "pyinstaller>=6.10" pillow
-          python -m pip uninstall -y tractviewer   # PyInstaller uses the checkout (pathex)
-
-      - name: Bundle JS libraries and icon
-        run: |
-          python packaging/fetch_vendor.py
-          python -c "from PIL import Image; Image.open('packaging/icon.png').save('packaging/build/icon.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"
-
-      - name: PyInstaller
-        run: pyinstaller --noconfirm --clean packaging/tractviewer.spec
+          mkdir -p dist/TractViewer
+          case "$RUNNER_OS" in
+            Windows) cp target/release/tractviewer.exe dist/TractViewer/TractViewer.exe ;;
+            macOS)   packaging/macos/make_app.sh target/release/tractviewer dist/TractViewer.app "$VERSION" ;;
+            *)       cp target/release/tractviewer dist/TractViewer/TractViewer ;;
+          esac
 
       - name: Smoke test
         run: |
@@ -160,11 +286,20 @@ jobs:
           esac
           # GNU timeout is missing on macOS: perl alarm works on the three runners.
           run() { local t=$1; shift; perl -e 'alarm shift; exec @ARGV' "$t" "$@"; }
-          run 120 "$exe" --version
-          # The page of the interface must build (template, serialization): same code as the window.
-          python -c "import pyvista as pv; pv.Sphere().save('smoke.vtk')"
-          run 300 "$exe" html smoke.vtk -o smoke.html
-          grep -q "smoke" smoke.html && echo "interface page OK ($(wc -c < smoke.html) bytes)"
+          run 60 "$exe" --version | tee version.txt
+          grep -q "TractViewer" version.txt
+          # the loaders, without a window
+          printf '%s\n' '# vtk DataFile Version 3.0' smoke ASCII 'DATASET POLYDATA' \
+            'POINTS 3 float' '0 0 0 1 0 0 2 1 0' 'LINES 1 4' '3 0 1 2' > smoke.vtk
+          run 60 "$exe" info smoke.vtk | tee info.txt
+          grep -q "1 streamlines" info.txt
+
+      - name: Icon (.ico)
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip install pillow
+          mkdir -p packaging/build
+          python -c "from PIL import Image; Image.open('packaging/icon.png').save('packaging/build/icon.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"
 
       - name: Package (Windows installer)
         if: runner.os == 'Windows'
@@ -182,7 +317,9 @@ jobs:
 
       - name: Package (Linux AppImage)
         if: runner.os == 'Linux'
-        run: packaging/linux/build_appimage.sh dist/TractViewer "dist/$NAME.AppImage"
+        run: |
+          packaging/linux/build_appimage.sh dist/TractViewer "dist/$NAME.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 "dist/$NAME.AppImage" --version
 
       - uses: actions/upload-artifact@v5
         with:
@@ -197,9 +334,47 @@ jobs:
           compression-level: 0
 
   # ------------------------------------------------------------------
+  android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    continue-on-error: true   # for fun: never blocks the desktop release
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: crates/android/build_apk.sh "dist/TractViewer-$VERSION-android-arm64.apk" "$VERSION"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: TractViewer-${{ env.VERSION }}-android-arm64
+          path: dist/TractViewer-*.apk
+          if-no-files-found: error
+          retention-days: ${{ needs.prepare.outputs.release == 'true' && 5 || 14 }}
+          compression-level: 0
+
+  # ------------------------------------------------------------------
   release:
-    needs: [prepare, build]
-    if: needs.prepare.outputs.release == 'true'
+    needs: [prepare, build, android, wheels]
+    if: always() && needs.prepare.outputs.release == 'true' && needs.build.result == 'success' && needs.wheels.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -215,7 +390,26 @@ jobs:
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           cd dist
-          sha256sum TractViewer-* > SHA256SUMS.txt
+          assets=(TractViewer-* tractviewer-*.whl tractviewer-*.tar.gz)
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
           flags=(--generate-notes --title "TractViewer ${TAG#v}")
           [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" TractViewer-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "${assets[@]}" SHA256SUMS.txt
+
+  # ------------------------------------------------------------------
+  # PyPI: only when the repository variable PYPI_PUBLISH is "true" and PyPI trusted publishing
+  # is set up for this workflow (pypi.org > project > Publishing; environment "pypi").
+  pypi:
+    needs: [prepare, release]
+    if: always() && needs.release.result == 'success' && vars.PYPI_PUBLISH == 'true' && needs.prepare.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: python-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1

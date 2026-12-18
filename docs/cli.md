@@ -1,47 +1,56 @@
 # Command line
 
-Installed with the Python package:
-
-```bash
-pip install git+https://github.com/nathandecaux/TractViewer.git
-```
+`tractviewer` is the Rust application ([crates/README.md](../crates/README.md)). It comes with the
+pre-compiled desktop app and with the Python package (`pip install`, which puts the binary in the
+environment).
 
 ```text
-tractviewer desktop    [FILES...]            interface in a native window (see desktop.md)
-tractviewer web        [FILES...]            interface served over HTTP (see web-server.md)
-tractviewer html       FILES... -o x.html    standalone web page
-tractviewer show       FILES...              interactive pyvista window
-tractviewer screenshot FILES... -o x.png     PNG capture
-tractviewer record     FILES... -o x.mp4     rotation video / GIF (format from the extension)
-tractviewer info       FILES...              arrays and sizes of the datasets
+tractviewer [OPTIONS] [FILES...]            the viewer window (see desktop.md)
+tractviewer FILES --snapshot x.png          capture, then quit (also .npy)
+tractviewer FILES --record x.mp4            rotation video / GIF (format from the extension)
+tractviewer --scene scene.json              options and layers from a JSON description
+tractviewer info [--json] FILES...          arrays and sizes of the datasets
+tractviewer mcp                             MCP server for AI agents (see mcp.md)
+tractviewer web        [FILES...]           interface served over HTTP (see web-server.md)
+tractviewer html       FILES... -o x.html   standalone web page
 tractviewer --version
 ```
 
-`tractviewer COMMAND -h` lists the options of each command.
+`tractviewer --help` lists every option; `tractviewer web --help` and `html --help` those of
+the [browser version](web-server.md).
 
 ## Headless rendering
 
-`screenshot` and `record` render with pyvista, without a window (off-screen mode is enabled
-automatically when there is no `DISPLAY`).
+`--snapshot` and `--record` render offscreen on Linux (EGL: no display, no window); elsewhere, or
+with `--window`, in a window that closes once done.
 
 ![Headless rotation rendering](rotation.gif)
 
 ```bash
 tractviewer info bundle.vtk                                    # which arrays can be displayed
-tractviewer screenshot bundle.tck --background black -o out.png
-tractviewer record bundle.tck --frames 180 -o rot.mp4
-tractviewer record bundle.tck --frames 120 --fps 15 -o rot.gif
-tractviewer show anat.nii.gz:cmap=gray,opacity=0.3 bundle.trk
+tractviewer bundle.tck --layout 3d --views-only --background black --snapshot out.png
+tractviewer bundle.tck --layout 3d --views-only --frames 180 --record rot.mp4
+tractviewer bundle.tck --layout 3d --views-only --frames 120 --fps 15 --record rot.gif
+tractviewer anat.nii.gz:cmap=gray,opacity=0.3 bundle.trk       # interactive window
 ```
 
-Installing `ffmpeg` is recommended for video export.
+View settings for scripted captures: `--view L|R|A|P|S|I`, `--azimuth`, `--elevation`,
+`--rotation X,Y,Z` (objects, as pyvista's `mesh_rotation`), `--zoom`, `--slices X,Y,Z`,
+`--focus`, `--size WxH`, `--scale` (hi-dpi), `--no-axes`, `--no-panels`, `--views-only`
+(captures without toolbar and panels), `--record-elevation`, `--gif-width`.
+`ffmpeg` is needed for videos (`TRACTVIEWER_FFMPEG` to choose it; H.264 when available, MPEG-4
+otherwise).
+
+The former Python subcommands still work: `tractviewer screenshot FILES -o x.png`,
+`tractviewer record FILES -o x.mp4 --frames N --elevation E --mesh-rotation X Y Z`,
+`tractviewer show|desktop FILES`.
 
 ## Per-file parameters
 
 Each file accepts parameters: `path:key=val,key=val`
 
 ```bash
-tractviewer web \
+tractviewer \
   anat.nii.gz:display_array=intensity,cmap=gray,clim=(200,800),opacity=0.25 \
   bundle.tck:display_array=length_mm,cmap=plasma,line_width=2,threshold=(length_mm,50,200)
 ```
@@ -55,33 +64,30 @@ tractviewer web \
 The keys are the [`add(...)` parameters](python-api.md#add-parameters) of the Python API. An
 unknown key triggers a warning suggesting the closest valid key.
 
-## Common options
+## JSON scene
 
-- `--background`, `--window-size WxH`, `--color` (default color), `--ras-axes`
-- NIfTI: `--no-marching-cubes`, `--smooth N` (default 200), `--iso V`, `--coord LPS|RAS`
-  (`desktop`, `web` and `html` always load NIfTI files as slices unless a file sets
-  `marching_cubes=true`)
-- Tractograms: `--max-points N|auto` (see [Large tractograms](interface.md#large-tractograms))
-- `desktop`: `--title`, `--max-streamlines`, `--max-voxels`, `--debug`, `--no-update-check`
-- `web`: `--host`, `--port`, `--open`, `--title`, `--max-streamlines`, `--max-voxels`
-- `html`: `--title`, `--max-streamlines`, `--max-voxels`
-- `screenshot` / `record`: `--mesh-rotation X Y Z` (default `-90 0 0`)
-- `screenshot`: `--transparent`
-- `record`: `--frames`, `--step`, `--elevation`, `--fps`
+`--scene FILE.json` (or `-` for stdin) takes the options without their dashes and the layers;
+this is what the Python API sends to the binary.
+
+```json
+{
+  "layout": "3d", "views_only": true, "size": [800, 600], "background": "black",
+  "view": "R", "rotation": [-90, 0, 0], "snapshot": "out.png",
+  "layers": [
+    "anat.nii.gz",
+    {"path": "bundle.tck", "display_array": "length_mm", "cmap": "plasma", "clim": [50, 200]}
+  ]
+}
+```
 
 ## Environment variables
 
-- `PYVISTA_OFF_SCREEN=1`: headless rendering
-- `TRACTVIEWER_NIFTI_COORD=LPS|RAS`: default frame (default LPS; `coord_system=` takes precedence)
-- `TRACTVIEWER_NIFTI_ISO=<value>`: default iso value (default 0.2; `iso_value=` / `iso=` take precedence)
 - `TRACTVIEWER_MAX_POINTS=N|auto`: default point budget of tractograms (`max_points=` takes precedence)
-- `TRACTVIEWER_DEBUG=0|1`: debug logs
-- `TRACTVIEWER_NO_UPDATE=1`: pre-compiled app, no update check
+- `TRACTVIEWER_HEADLESS=0`: captures in a window instead of offscreen
+- `TRACTVIEWER_EGL_DEVICE=N`: GPU used for offscreen rendering
+- `TRACTVIEWER_FFMPEG`: ffmpeg used for videos
+- `TRACTVIEWER_BIN`: Python package, binary to run (default: the installed one)
+- `TRACTVIEWER_PYTHON`: interpreter for `web` and `html` when the binary was built without the
+  browser version
+- `TRACTVIEWER_NO_UPDATE=1`: no update check
 - `TRACTVIEWER_NO_INTEGRATION=1`: Linux AppImage, never offer to install it
-
-## Former syntax
-
-The syntax without a subcommand still works but is deprecated:
-`--interactive` → `show`, `--screenshot x.png` → `screenshot -o x.png`,
-`--rotate N --rotation-output x.mp4` → `record --frames N -o x.mp4`, `--rotation-x/y/z` →
-`--mesh-rotation X Y Z`, `--web --web-host --web-port --open-browser` → `web --host --port --open`.

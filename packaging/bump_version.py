@@ -1,4 +1,6 @@
-"""Print or change the version (tractviewer/_version.py, single source).
+"""Print or change the version (python/tractviewer/_version.py, single source).
+
+The Rust workspace (Cargo.toml [workspace.package] and Cargo.lock) follows.
 
     python packaging/bump_version.py              -> print the current version
     python packaging/bump_version.py patch        -> 0.1.0 -> 0.1.1
@@ -10,7 +12,26 @@ import re
 import sys
 from pathlib import Path
 
-FILE = Path(__file__).resolve().parent.parent / "tractviewer" / "_version.py"
+ROOT = Path(__file__).resolve().parent.parent
+FILE = ROOT / "python" / "tractviewer" / "_version.py"
+RUST = ROOT
+RUST_PACKAGES = ("tractviewer", "tractviewer-core", "tractviewer-android", "tractviewer-web", "tractviewer-py")
+
+
+def set_rust_version(new: str) -> None:
+    """Version of the Rust packages in their manifests and in the lock file."""
+    for manifest in (RUST / "Cargo.toml",):
+        if manifest.exists():
+            text = manifest.read_text()
+            # the first `version = ` is the one of [workspace.package]
+            text = re.sub(r'(?m)^version = "[^"]*"', f'version = "{new}"', text, count=1)
+            manifest.write_text(text)
+    lock = RUST / "Cargo.lock"
+    if lock.exists():
+        text = lock.read_text()
+        for name in RUST_PACKAGES:
+            text = re.sub(rf'(name = "{re.escape(name)}"\nversion = )"[^"]*"', rf'\1"{new}"', text)
+        lock.write_text(text)
 PATTERN = re.compile(r'__version__ = "(\d+)\.(\d+)\.(\d+)"')
 
 
@@ -35,6 +56,7 @@ def main(argv):
     else:
         raise SystemExit(f"expected patch, minor, major or X.Y.Z, got {argv[0]!r}")
     FILE.write_text(PATTERN.sub(f'__version__ = "{new}"', text, count=1))
+    set_rust_version(new)
     print(new)
 
 

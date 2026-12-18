@@ -1,0 +1,15 @@
+[package]
+name = "tractviewer-android"
+version.workspace = true
+edition.workspace = true
+description = "Android build of TractViewer (NativeActivity, see android/build_apk.sh)"
+license.workspace = true
+publish = false
+
+[lib]
+name = "tractviewer_android"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+tractviewer = { path = "../app" }

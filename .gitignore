@@ -1,24 +1,31 @@
-*.png
-*.mp4
-tractviewer/__pycache__/
-exemple.sh
-tractviewer/__pycache__/core.cpython-312.pyc
+# Python
+__pycache__/
 *.pyc
-test.py
-tractviewer/core copy.py
-*sync-conflict*
-*.vtk
+*.egg-info/
+/python/tractviewer/_core*.so
+/python/tractviewer/_core*.pyd
+.pytest_cache/
+
+# Rust and builds
+/target/
+/crates/web/dist/
+/build/
+/dist/
+packaging/build/
+
+# Local data and outputs (docs/ images and packaging/icon.png are kept)
+*.png
 *.gif
-
-__pycache__/TractViewer.cpython-312.pyc
-
-# Desktop builds (packaging/)
+*.mp4
+*.vtk
 !packaging/icon.png
 !docs/*.png
 !docs/*.gif
-packaging/build/
-/build/
-/dist/
+.data_test
+test.py
+exemple.sh
+
+# Editors, sync tools
+*sync-conflict*
 .claude
 .vscode
-.data_test

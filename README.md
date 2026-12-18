@@ -15,8 +15,9 @@ Get the latest version from the [releases page](https://github.com/nathandecaux/
 | Windows 10/11 | `TractViewer-<version>-windows-x64-setup.exe` | run the installer (no admin rights needed) |
 | macOS (Apple Silicon / Intel) | `TractViewer-<version>-macos-arm64.dmg` / `-macos-x86_64.dmg` | drag TractViewer to *Applications*, then the first time: right click › *Open* |
 | Linux x86_64 | `TractViewer-<version>-linux-x86_64.AppImage` | `chmod +x` and run it: it offers to install itself and add a menu entry |
+| Android (experimental) | `TractViewer-<version>-android-arm64.apk` | install the APK (unknown sources), opens with a demo scene |
 
-Open your files with the *Add files* button or by dropping them on the view. The app checks for
+Open your files with the *Open* button or by dropping them on the view. The app checks for
 new releases at startup and updates itself in one click.
 
 → [Desktop app guide](docs/desktop.md): installation details, updates, uninstall, troubleshooting.<br>
@@ -32,19 +33,23 @@ Supported formats:
 
 ## Other ways to use TractViewer
 
-The Python package offers the same interface and more, for scripts, pipelines and servers:
+The Python package carries the same application, for scripts, pipelines and servers. Wheels
+(Linux, macOS, Windows; Python ≥ 3.9) are attached to each
+[release](https://github.com/nathandecaux/TractViewer/releases/latest):
 
 ```bash
-pip install git+https://github.com/nathandecaux/TractViewer.git
+pip install tractviewer-<version>-<platform>.whl        # from the release page
+pip install "tractviewer[pyvista]"                       # from PyPI, when published there
+pip install git+https://github.com/nathandecaux/TractViewer.git   # from the sources: needs Rust
 ```
 
 | Use | Example | Documentation |
 |---|---|---|
-| **Command line**: inspect files, render PNG / MP4 / GIF headless | `tractviewer record bundle.tck -o rot.gif` | [docs/cli.md](docs/cli.md) |
+| **Command line**: inspect files, render PNG / MP4 / GIF headless | `tractviewer bundle.tck --record rot.gif` | [docs/cli.md](docs/cli.md) |
 | **Python API**: build scenes from scripts or notebooks | `vis = TractViewer(); vis.add("bundle.tck")` | [docs/python-api.md](docs/python-api.md) |
-| **Remote web server**: run on a server, view in any browser | `tractviewer web --port 8080` | [docs/web-server.md](docs/web-server.md) |
+| **Web server**: run on a server, view in any browser | `tractviewer web bundle.tck` | [docs/web-server.md](docs/web-server.md) |
 | **Standalone HTML**: one shareable file, no server needed | `tractviewer html bundle.vtk -o scene.html` | [docs/web-server.md](docs/web-server.md#standalone-html-pages) |
-| **Desktop window from Python** | `tractviewer desktop anat.nii.gz bundle.trk` | [docs/desktop.md](docs/desktop.md#from-the-python-package) |
+| **Desktop window from Python** | `vis.desktop()` | [docs/desktop.md](docs/desktop.md#from-the-python-package) |
 
 ![Headless rotation rendering](docs/rotation.gif)
 
@@ -54,5 +59,6 @@ pip install git+https://github.com/nathandecaux/TractViewer.git
 - [Interface](docs/interface.md)
 - [Command line](docs/cli.md)
 - [Python API](docs/python-api.md)
-- [Remote web server and HTML export](docs/web-server.md)
+- [Web server and HTML export](docs/web-server.md)
+- [MCP server for AI agents](docs/mcp.md)
 - [Development, releases and code layout](docs/development.md)

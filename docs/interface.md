@@ -3,9 +3,9 @@
 The same interface is used by the [desktop app](desktop.md), the [web server](web-server.md)
 and [standalone HTML pages](web-server.md#standalone-html-pages).
 
-Rendering happens in the page (WebGL, [vtk.js](https://kitware.github.io/vtk-js/)). The geometry
-and **all arrays** (point and cell data) are sent to the page, so exploring a bundle needs no round
-trip to the server.
+It is one program (Rust, OpenGL / WebGL2) on the desktop and in the browser: in a page, the files
+and **all their arrays** are read by the page itself, so exploring a bundle needs no round trip
+to the server. Details of each panel: [crates/README.md](../crates/README.md#interface).
 
 ![TractViewer interface](web-interface.png)
 
@@ -13,7 +13,7 @@ trip to the server.
 
 - **Objects**: pick the array to color by, the colormap, the range, a solid color, opacity, line
   width, representation; toggle visibility or remove an object. Vector arrays are colored by
-  magnitude. Colormaps are sampled from matplotlib, so colors match the pyvista rendering.
+  magnitude. Colormaps follow matplotlib's (`viridis`, `RdYlBu`, `Set1`, `tab10`, …, `_r` reversed).
 - **Colormaps**: the picker shows a preview of each colormap. Common ones come first, more are
   in the *Extras* (sequential, diverging, cyclic), *Categorical* (tab10, Set1, Paired…) and
   *Custom* (per-file `cmap`) sub-menus. *Reverse colormap* flips it.
@@ -70,9 +70,8 @@ trip to the server.
   or by keeping one side of each plane.
 - **Rotation GIF**: full turn around the vertical axis of the current view, with frame count, FPS
   and width settings. Encoded in the page, so it also works in exported HTML pages.
-- **Export to standalone HTML**: saves the current scene as a single HTML file: uploaded files,
-  display settings, isosurfaces computed in the page, slices and camera. Like `tractviewer html`,
-  the file loads vtk.js from a CDN.
+- **Standalone HTML**: `tractviewer html` / `vis.export_html()` save files and settings as a single
+  HTML file (see [web-server.md](web-server.md#standalone-html-pages)).
 - **View**: anatomical presets (left, right, anterior, posterior, superior, inferior), PNG capture,
   background color, **RAS axes**: an orientation marker that follows the camera, drag it anywhere
   in the view; it is drawn into PNG captures and GIFs (on by default with `--ras-axes`).

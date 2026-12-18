@@ -11,7 +11,7 @@ default-members = ["crates/app"]
 
 [workspace.package]
 # Same version as the Python package: packaging/bump_version.py updates it.
-version = "2.0.0"
+version = "2.0.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/nathandecaux/TractViewer"

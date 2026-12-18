@@ -6,7 +6,7 @@ volumes and diffusion models in one native window. It is a single ~10 MB binary 
 Python, no browser and no webview. The UI is [egui](https://github.com/emilk/egui) over
 OpenGL 3.3, and every file reader is written in Rust in this crate.
 
-![TractViewer (Rust)](../docs/desktop-screenshot.png)
+![TractViewer](../docs/interface.png)
 
 ## Build
 

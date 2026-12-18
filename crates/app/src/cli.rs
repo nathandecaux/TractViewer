@@ -382,6 +382,19 @@ pub fn main_with(raw: Vec<String>) {
             }
         }
     }
+    // --option=value is the same as --option value (--azimuth=-30, --slices=-20,10,5);
+    // numbers given with leading spaces (" -30", from scripts) are trimmed
+    let args: Vec<String> = args
+        .into_iter()
+        .flat_map(|a| match a.split_once('=') {
+            Some((k, v)) if k.starts_with("--") && !k.contains(':') => vec![k.to_string(), v.to_string()],
+            _ => vec![a],
+        })
+        .map(|a| match a.trim() {
+            n if a.starts_with(char::is_whitespace) && n.starts_with(|c: char| c == '-' || c.is_ascii_digit()) => n.to_string(),
+            _ => a,
+        })
+        .collect();
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {

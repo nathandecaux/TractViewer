@@ -27,7 +27,10 @@ except ImportError:  # sources without the compiled extension
 
 EXE = "tractviewer.exe" if os.name == "nt" else "tractviewer"
 _MAGICS = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
-SELF = [sys.executable, "-m", "tractviewer"]
+# The application as a command: this interpreter running the package's __main__.py. A file
+# path rather than `-m tractviewer`, so that it also works when the package was found
+# through sys.path (a checkout) and not installed.
+SELF = [sys.executable, str(Path(__file__).with_name("__main__.py"))]
 
 
 def _is_native(path: Path) -> bool:

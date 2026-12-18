@@ -7,7 +7,7 @@ It is one program (Rust, OpenGL / WebGL2) on the desktop and in the browser: in 
 and **all their arrays** are read by the page itself, so exploring a bundle needs no round trip
 to the server. Details of each panel: [crates/README.md](../crates/README.md#interface).
 
-![TractViewer interface](web-interface.png)
+![TractViewer interface](interface.png)
 
 ## Features
 

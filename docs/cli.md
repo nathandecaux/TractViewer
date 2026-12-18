@@ -1,8 +1,7 @@
 # Command line
 
 `tractviewer` is the Rust application ([crates/README.md](../crates/README.md)). It comes with the
-pre-compiled desktop app and with the Python package (`pip install`, which puts the binary in the
-environment).
+pre-compiled desktop app and with the Python package (`pip install`).
 
 ```text
 tractviewer [OPTIONS] [FILES...]            the viewer window (see desktop.md)
@@ -18,6 +17,8 @@ tractviewer --version
 
 `tractviewer --help` lists every option; `tractviewer web --help` and `html --help` those of
 the [browser version](web-server.md).
+Options take their value as the next argument or after `=`: `--azimuth -30` and
+`--azimuth=-30` are the same.
 
 ## Headless rendering
 

@@ -122,6 +122,8 @@ pub struct App {
     browser: Option<(FileBrowser, Purpose)>,
     messages: Vec<(String, bool)>,
     last_dir: PathBuf,
+    /// folders of the last files opened or saved through the dialog (most recent first)
+    recent_dirs: Vec<PathBuf>,
     queued: HashMap<u64, u64>,
     lut_keys: HashMap<u64, String>,
     glyph_keys: HashMap<(u64, usize), String>,
@@ -216,6 +218,7 @@ impl App {
             browser: None,
             messages: Vec::new(),
             last_dir: std::env::current_dir().ok().or_else(filebrowser::home).unwrap_or_else(|| PathBuf::from(".")),
+            recent_dirs: Vec::new(),
             queued: HashMap::new(),
             lut_keys: HashMap::new(),
             glyph_keys: HashMap::new(),
@@ -1257,7 +1260,7 @@ impl App {
                 crate::web::open_dialog();
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    self.browser = Some((FileBrowser::new(Mode::Open, self.last_dir.clone()), Purpose::Open));
+                    self.browser = Some((FileBrowser::new(Mode::Open, self.last_dir.clone()).with_recent(&self.recent_dirs), Purpose::Open));
                 }
             }
             if !narrow {
@@ -1312,7 +1315,7 @@ impl App {
                     if ui.button("Record rotation…").clicked() {
                         if crate::platform::SAVE_DIALOG {
                             self.browser = Some((
-                                FileBrowser::new(Mode::Save { default_name: "rotation.gif".into(), ext: ".gif" }, self.last_dir.clone()),
+                                FileBrowser::new(Mode::Save { default_name: "rotation.gif".into(), ext: ".gif" }, self.last_dir.clone()).with_recent(&self.recent_dirs),
                                 Purpose::Gif,
                             ));
                         } else {
@@ -1324,7 +1327,7 @@ impl App {
                 if ui::button(ui, Some(Icon::Camera), "PNG", false).on_hover_text("Save a screenshot of the views").clicked() {
                     if crate::platform::SAVE_DIALOG {
                         self.browser = Some((
-                            FileBrowser::new(Mode::Save { default_name: "tractviewer.png".into(), ext: ".png" }, self.last_dir.clone()),
+                            FileBrowser::new(Mode::Save { default_name: "tractviewer.png".into(), ext: ".png" }, self.last_dir.clone()).with_recent(&self.recent_dirs),
                             Purpose::Png,
                         ));
                     } else {
@@ -1712,17 +1715,24 @@ impl App {
             Outcome::Cancel => self.browser = None,
             Outcome::Open(paths) => {
                 self.browser = None;
-                self.last_dir = dir;
+                self.remember_dir(dir);
                 for p in paths {
                     self.load(p, FileParams::default(), Some(ctx));
                 }
             }
             Outcome::Save(path) => {
                 let (_, purpose) = self.browser.take().unwrap();
-                self.last_dir = dir;
+                self.remember_dir(path.parent().map(|p| p.to_path_buf()).unwrap_or(dir));
                 self.save_to(purpose, path, ctx);
             }
         }
+    }
+
+    fn remember_dir(&mut self, dir: PathBuf) {
+        self.recent_dirs.retain(|d| *d != dir);
+        self.recent_dirs.insert(0, dir.clone());
+        self.recent_dirs.truncate(6);
+        self.last_dir = dir;
     }
 
     fn save_to(&mut self, purpose: Purpose, path: PathBuf, ctx: &egui::Context) {

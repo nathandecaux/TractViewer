@@ -79,7 +79,14 @@ Disable the check with `TRACTVIEWER_NO_UPDATE=1` (environment variable) or
 - Open files with *Open* or by dropping them on the view. They can also be passed on the
   command line (`TractViewer anat.nii.gz bundle.trk`) or, on Linux once installed, opened with
   TractViewer from the file manager (*Open with*).
-- PNG captures and GIFs are saved through the built-in file dialog.
+- PNG captures and GIFs are saved through the built-in file dialog, which asks before replacing
+  a file.
+- The file dialog lists the formats TractViewer reads (*All files* for the rest), with sizes and
+  dates; click a column to sort. Places on the left: home, usual folders, recent folders, drives.
+  - mouse: click selects, Ctrl+click adds a file, Shift+click a range, double click opens
+  - keyboard: type to filter, arrows, Enter (open), Backspace (parent folder), Ctrl+A (all
+    files), Ctrl+L or a click on the path (type a path, `~` for home), Ctrl+H (hidden files),
+    Escape (clear the filter, then close)
 - The pre-compiled app also accepts the [command line](cli.md) subcommands, e.g.
   `TractViewer info bundle.trk` (Linux / macOS terminal).
 

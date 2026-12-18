@@ -190,6 +190,8 @@ pub enum Icon {
     Gear,
     Close,
     Collapse,
+    File,
+    Up,
 }
 
 /// Draw an icon in a square rect.
@@ -242,6 +244,15 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
         Icon::Close => {
             painter.line_segment([p(-0.6, -0.6), p(0.6, 0.6)], s);
             painter.line_segment([p(-0.6, 0.6), p(0.6, -0.6)], s);
+        }
+        Icon::File => {
+            // page with a folded corner
+            painter.add(Shape::closed_line(vec![p(-0.6, -0.85), p(0.25, -0.85), p(0.65, -0.45), p(0.65, 0.85), p(-0.6, 0.85)], s));
+            painter.add(Shape::line(vec![p(0.25, -0.85), p(0.25, -0.45), p(0.65, -0.45)], s));
+        }
+        Icon::Up => {
+            painter.line_segment([p(0.0, 0.75), p(0.0, -0.7)], s);
+            painter.add(Shape::line(vec![p(-0.55, -0.15), p(0.0, -0.7), p(0.55, -0.15)], s));
         }
         Icon::Collapse => {
             for dx in [-0.45, 0.25] {
